@@ -1,9 +1,153 @@
 <!DOCTYPE html>
 <html lang="fr">
-<head><meta charset="UTF-8"><title>BIS - Nginx</title></head>
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>La Carte des Restaurants</title>
+<style>
+  :root{--wine:#4a1523;--cream:#fbf6ea;--gold:#b08d57;--accent:#8c6a2f;--ink:#2a2a2a;--soft:#7a7260}
+  *{box-sizing:border-box}
+  html{background:#3d0f1a}
+  body{margin:0;padding:30px 15px;background:radial-gradient(circle at 50% 0%,#7a2a3c 0%,#3d0f1a 70%) fixed;min-height:100vh;font-family:Georgia,'Times New Roman',serif;color:var(--ink)}
+  .menu{max-width:1000px;margin:0 auto;background:var(--cream);padding:14px;border-radius:8px;box-shadow:0 14px 50px #0008}
+  .inner{position:relative;border:2px solid var(--gold);outline:1px solid var(--gold);outline-offset:-9px;padding:38px 40px 30px}
+  .corner{position:absolute;width:30px;height:30px;border:3px solid var(--gold)}
+  .corner.tl{top:14px;left:14px;border-right:0;border-bottom:0}
+  .corner.tr{top:14px;right:14px;border-left:0;border-bottom:0}
+  .corner.bl{bottom:14px;left:14px;border-right:0;border-top:0}
+  .corner.br{bottom:14px;right:14px;border-left:0;border-top:0}
+  header{text-align:center;margin-bottom:20px}
+  header .plate{font-size:42px;line-height:1}
+  header .kicker{letter-spacing:8px;font-size:13px;color:var(--accent);text-transform:uppercase;margin-top:8px}
+  header h1{margin:8px 0 4px;font-size:34px;letter-spacing:4px;text-transform:uppercase;color:var(--wine);font-weight:normal}
+  .divider{display:flex;align-items:center;gap:16px;max-width:420px;margin:14px auto 0;color:var(--gold)}
+  .divider span{flex:1;height:1px;background:var(--gold)}
+  .divider i{font-style:normal;letter-spacing:6px}
+  .bar{display:flex;gap:14px;flex-wrap:wrap;margin:22px 0 8px}
+  .bar input,.bar select{font-family:inherit;font-size:15px;padding:8px 4px;border:0;border-bottom:2px solid var(--gold);background:transparent;color:var(--ink);outline:none}
+  .bar input{flex:1;min-width:220px}
+  .bar input:focus,.bar select:focus{border-bottom-color:var(--accent)}
+  #count{font-style:italic;color:var(--soft);margin:14px 0 18px;font-size:15px}
+  .list{column-count:2;column-gap:46px}
+  .item{break-inside:avoid;margin-bottom:18px}
+  .line{display:flex;align-items:baseline;gap:10px}
+  .name{font-size:17px;font-weight:bold;color:var(--wine)}
+  .dots{flex:1;min-width:20px;border-bottom:2px dotted #c9b78f;transform:translateY(-4px)}
+  .cuisine{font-style:italic;color:var(--accent);font-size:14px;text-align:right;max-width:45%}
+  .sub{font-size:13px;color:var(--soft);margin-top:3px}
+  .sub a{color:var(--wine);text-decoration:none;border-bottom:1px dotted var(--gold);margin-left:8px;white-space:nowrap}
+  .sub a:hover{color:var(--accent);border-bottom-style:solid}
+  .ico{font-style:normal;margin-right:6px}
+  .pager{display:flex;justify-content:center;align-items:center;gap:20px;margin-top:20px;padding-top:20px;border-top:1px solid var(--gold)}
+  button{font-family:inherit;font-size:15px;padding:8px 20px;background:var(--wine);color:var(--cream);border:0;border-radius:3px;cursor:pointer;letter-spacing:1px}
+  button:disabled{background:#c9c2ae;cursor:default}
+  footer{text-align:center;margin-top:24px;color:var(--soft);font-style:italic}
+  footer b{display:block;color:var(--wine);font-style:normal;letter-spacing:6px;text-transform:uppercase;font-size:14px;margin-bottom:6px}
+  @media(max-width:760px){.list{column-count:1}.inner{padding:46px 26px 36px}header h1{font-size:26px;letter-spacing:3px}.corner{width:24px;height:24px}}
+</style>
+</head>
 <body>
-  <h1>Nginx fonctionne</h1>
-  <p>Page provisoire. Le membre 4 la remplacera par la page des restaurants.</p>
-  <p>Automatic deployment test - Jenkins</p>
+<div class="menu"><div class="inner">
+  <span class="corner tl"></span><span class="corner tr"></span><span class="corner bl"></span><span class="corner br"></span>
+  <header>
+    <div class="plate">🍽️</div>
+    <div class="kicker">— Menu —</div>
+    <h1>La Carte des Restaurants</h1>
+    <div class="divider"><span></span><i>✦ ◆ ✦</i><span></span></div>
+  </header>
+
+  <div class="bar">
+    <input id="q" placeholder="Rechercher par nom, rue...">
+    <select id="borough"><option value="">Tous les quartiers</option></select>
+    <select id="cuisine"><option value="">Toutes les cuisines</option></select>
+  </div>
+  <div id="count">Chargement...</div>
+
+  <div class="list" id="rows"></div>
+
+  <div class="pager">
+    <button id="prev">← Précédent</button>
+    <span id="page"></span>
+    <button id="next">Suivant →</button>
+  </div>
+
+  <footer>
+    <b>✦ Bon appétit ✦</b>
+  </footer>
+</div></div>
+
+<script>
+const PER_PAGE = 20;
+let all = [], filtered = [], page = 1;
+
+fetch('restaurants-data.json')
+  .then(r => r.json())
+  .then(data => {
+    all = data;
+    fillSelect('borough', [...new Set(all.map(r => r.borough))].sort());
+    fillSelect('cuisine', [...new Set(all.map(r => r.cuisine))].sort());
+    applyFilters();
+  })
+  .catch(e => document.getElementById('count').textContent = 'Erreur de chargement : ' + e);
+
+function fillSelect(id, values){
+  const s = document.getElementById(id);
+  values.forEach(v => { const o = document.createElement('option'); o.value = v; o.textContent = v; s.appendChild(o); });
+}
+
+function applyFilters(){
+  const q = document.getElementById('q').value.toLowerCase();
+  const b = document.getElementById('borough').value;
+  const c = document.getElementById('cuisine').value;
+  filtered = all.filter(r =>
+    (!b || r.borough === b) &&
+    (!c || r.cuisine === c) &&
+    (!q || (r.name + ' ' + (r.address && r.address.street)).toLowerCase().includes(q))
+  );
+  page = 1;
+  render();
+}
+
+const ICONS = [
+  [/pizza/i,'🍕'],[/ital|tapas|mediterr/i,'🍝'],[/chinese|asian|vietnam|thai|filipino|indones|bangla/i,'🥡'],
+  [/japan/i,'🍣'],[/korea/i,'🍜'],[/indian|pakistan|afghan/i,'🍛'],[/bagel|pretzel/i,'🥯'],[/bakery/i,'🥐'],
+  [/caf|coffee|tea|juice|smoothie|beverage/i,'☕'],[/chicken/i,'🍗'],[/donut/i,'🍩'],[/french/i,'🥖'],
+  [/german|polish|czech|eastern|russian/i,'🥨'],[/hamburger|american/i,'🍔'],[/hotdog/i,'🌭'],[/ice cream/i,'🍦'],
+  [/irish|english/i,'🍀'],[/mexican|tex-mex|latin|peru|brazil/i,'🌮'],[/pancake|waffle/i,'🥞'],[/sandwich|deli|soup/i,'🥪'],
+  [/salad|vegetarian/i,'🥗'],[/seafood/i,'🦐'],[/steak|barbecue/i,'🥩'],[/spanish|portug/i,'🥘'],[/greek|turkish|middle|armenian|egypt|moroc/i,'🥙'],
+  [/caribbean/i,'🌴'],[/soul|african|ethiop/i,'🍲'],[/kosher|jewish/i,'🍲'],[/continental/i,'🍽️']
+];
+function icon(c){ for (const [re, e] of ICONS) if (re.test(c || '')) return e; return '🍴'; }
+
+function mapLink(r){
+  const a = r.address || {};
+  const q = [r.name, a.building, a.street, r.borough, 'New York'].join(' ');
+  return 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(q);
+}
+
+function esc(s){ return String(s ?? '').replace(/[&<>"]/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[ch])); }
+
+function render(){
+  const pages = Math.max(1, Math.ceil(filtered.length / PER_PAGE));
+  const slice = filtered.slice((page-1)*PER_PAGE, page*PER_PAGE);
+  document.getElementById('rows').innerHTML = slice.map(r => {
+    const a = r.address || {};
+    return `<div class="item">
+      <div class="line"><span class="name">${esc(r.name)}</span><span class="dots"></span><span class="cuisine"><i class="ico">${icon(r.cuisine)}</i>${esc(r.cuisine)}</span></div>
+      <div class="sub">${esc(a.building)} ${esc(a.street)} — ${esc(r.borough)}<a href="${mapLink(r)}" target="_blank" rel="noopener" title="Ouvrir l’adresse dans Google Maps">Voir sur Google Maps ↗</a></div>
+    </div>`;
+  }).join('');
+  document.getElementById('count').textContent = filtered.length + ' restaurant(s) trouvé(s)';
+  document.getElementById('page').textContent = 'Page ' + page + ' / ' + pages;
+  document.getElementById('prev').disabled = page <= 1;
+  document.getElementById('next').disabled = page >= pages;
+}
+
+document.getElementById('q').addEventListener('input', applyFilters);
+document.getElementById('borough').addEventListener('change', applyFilters);
+document.getElementById('cuisine').addEventListener('change', applyFilters);
+document.getElementById('prev').onclick = () => { page--; render(); };
+document.getElementById('next').onclick = () => { page++; render(); };
+</script>
 </body>
 </html>
