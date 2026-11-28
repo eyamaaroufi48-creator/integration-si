@@ -3,3 +3,4 @@ workflow-aggregator
 git
 credentials
 credentials-binding
+job-dsl

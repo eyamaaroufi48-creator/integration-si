@@ -69,7 +69,8 @@ if ($Existing -contains "jenkins") {
     exit 0
 }
 
-# 5. Ask for administrator credentials
+
+# 5. Ask for administrator and GitHub credentials
 Write-Host "`n[5/6] Jenkins administrator configuration..."
 
 $AdminId = Read-Host "Choose a Jenkins administrator username"
@@ -84,10 +85,29 @@ if ($SecurePassword.Length -lt 8) {
     throw "Password must contain at least 8 characters."
 }
 
-$BSTR = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($SecurePassword)
+Write-Host "`nGitHub configuration..."
+
+$GitHubUsername = Read-Host "Enter your GitHub username"
+
+if ([string]::IsNullOrWhiteSpace($GitHubUsername)) {
+    throw "GitHub username cannot be empty."
+}
+
+$SecureToken = Read-Host "Enter your GitHub Personal Access Token" -AsSecureString
+
+if ($SecureToken.Length -eq 0) {
+    throw "GitHub token cannot be empty."
+}
+
+$BSTR = $null
+$TokenBSTR = $null
 
 try {
+    $BSTR = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($SecurePassword)
+    $TokenBSTR = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($SecureToken)
+
     $PlainPassword = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($BSTR)
+    $PlainToken = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($TokenBSTR)
 
     # 6. Build image and create container
     Write-Host "`n[6/6] Building Jenkins image..."
@@ -121,6 +141,8 @@ try {
         -v //var/run/docker.sock:/var/run/docker.sock `
         -e "JENKINS_ADMIN_ID=$AdminId" `
         -e "JENKINS_ADMIN_PASSWORD=$PlainPassword" `
+        -e "GITHUB_USERNAME=$GitHubUsername" `
+        -e "GITHUB_TOKEN=$PlainToken" `
         bis-jenkins
 
     if ($LASTEXITCODE -ne 0) {
@@ -128,12 +150,20 @@ try {
     }
 }
 finally {
-    [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($BSTR)
+    if ($BSTR -ne $null) {
+        [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($BSTR)
+    }
+
+    if ($TokenBSTR -ne $null) {
+        [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($TokenBSTR)
+    }
+
     $PlainPassword = $null
+    $PlainToken = $null
     $SecurePassword = $null
+    $SecureToken = $null
 }
 
 Write-Host "`nJenkins setup completed!" -ForegroundColor Green
 Write-Host "Jenkins URL: http://localhost:8083"
 Write-Host "Administrator: $AdminId"
-Write-Host "Docker network: bis_network"

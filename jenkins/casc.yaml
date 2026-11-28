@@ -1,3 +1,4 @@
+
 jenkins:
   systemMessage: "Integration SI - Jenkins Server"
   numExecutors: 2
@@ -13,3 +14,36 @@ jenkins:
   authorizationStrategy:
     loggedInUsersCanDoAnything:
       allowAnonymousRead: false
+
+credentials:
+  system:
+    domainCredentials:
+      - credentials:
+          - usernamePassword:
+              scope: GLOBAL
+              id: "github-integration-si"
+              username: "${GITHUB_USERNAME}"
+              password: "${GITHUB_TOKEN}"
+              description: "GitHub access for Integration SI"
+
+jobs:
+  - script: |
+      pipelineJob('Nginx-Automatic-Deployment') {
+        definition {
+          cpsScm {
+            scm {
+              git {
+                remote {
+                  url('https://github.com/eyamaaroufi48-creator/integration-si.git')
+                  credentials('github-integration-si')
+                }
+                branch('*/develop')
+              }
+            }
+            scriptPath('Jenkinsfile')
+          }
+        }
+        triggers {
+          scm('H */2 * * *')
+        }
+      }
