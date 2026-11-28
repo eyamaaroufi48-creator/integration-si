@@ -37,8 +37,7 @@ jobs:
                   url('https://github.com/eyamaaroufi48-creator/integration-si.git')
                   credentials('github-integration-si')
                 }
-                branch('*/develop')
-              }
+                branch('*/main')              }
             }
             scriptPath('Jenkinsfile')
           }
